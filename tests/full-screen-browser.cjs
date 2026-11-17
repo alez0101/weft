@@ -63,6 +63,19 @@ const box = async (l) => (await l.count()) && (await l.first().isVisible()) ? l.
   await p.getByRole('button', { name: 'Full screen chat' }).click(); await p.waitForTimeout(400);
   await p.getByRole('button', { name: 'Exit full screen chat' }).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
   check('Exit full screen chat (by keyboard) brings everything back', !(await p.locator('.shell').getAttribute('data-full')) && await p.locator('.panel').isVisible());
+  // The page itself never grows past the window: focusing the Home Ask box (its hidden label sits far down the
+  // panel) must not scroll the whole app up, and many open tabs scroll in the strip instead of widening the app.
+  await p.getByRole('tab', { name: /Home/ }).click(); await p.waitForTimeout(400);
+  await p.locator('.widget-ask input, .widget-ask textarea').first().focus(); await p.waitForTimeout(300);
+  const pg = await p.evaluate(() => ({ h: document.scrollingElement.scrollHeight, y: scrollY, top: document.querySelector('.shell').getBoundingClientRect().top }));
+  check('Focusing Ask on Home leaves the page the height of the window', pg.h <= 901 && pg.y === 0 && pg.top === 0, JSON.stringify(pg));
+  for (const a of ['Wiki', 'Whiteboard', 'Tables', 'Calendar', 'Tasks', 'Boards', 'Polls', 'Forms', 'Links', 'Contacts', 'Decisions', 'Checklists', 'Expenses', 'Inventory', 'Goals', 'Retros']) {
+    await p.getByRole('tab', { name: /Home/ }).click(); await p.evaluate((a) => [...document.querySelectorAll('.app')].find((e) => e.querySelector('.app-name')?.textContent === a)?.click(), a);
+  }
+  await p.waitForTimeout(400);
+  const pn = await box(p.locator('.panel')); const tb = await box(p.locator('.tabbar'));
+  check('Many open tabs scroll in the strip; the app stays inside the window', pn && tb && pn.x + pn.width <= 1441 && tb.x + tb.width <= 1441, JSON.stringify([pn, tb]));
+  await p.getByRole('tab', { name: /Documents/ }).click(); await p.waitForTimeout(600);
   // No dead space under a document: its page runs to the bottom of the window.
   await p.locator('.docs-list .doc-link').first().click(); await p.waitForTimeout(1000);
   const ed = await box(p.locator('.docs-editor'));

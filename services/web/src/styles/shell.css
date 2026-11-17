@@ -1334,3 +1334,9 @@ select.idea-status:focus-visible { outline: 2px solid var(--color-focus); outlin
 .msg-task:hover { box-shadow: inset 0 0 0 1px var(--color-ink-2); }
 .msg-task:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .task > .task-from { grid-column: 2 / -1; justify-self: start; font-size: var(--text-xs); color: var(--color-ink-2); }
+/* Hidden labels and other absolutely placed bits stay inside the scrolling area they belong to. Without this,
+   one far down an app panel (the Home "Ask Weft" label) made the page itself taller than the window, and
+   focusing it scrolled the whole app up, leaving empty space at the bottom. */
+.panel, .rail { position: relative; }
+/* Many open tabs scroll inside the tab strip; they must not widen the app area past the window. */
+.stage { grid-template-columns: minmax(0, 1fr); }
