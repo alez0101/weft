@@ -15,6 +15,7 @@ import { useEffectiveMode } from './mode.js';
 import Board from './Board.jsx';
 import Table from './Table.jsx';
 import TaskList from './TaskList.jsx';
+import MyTasks from './MyTasks.jsx';
 import Kanban from './Kanban.jsx';
 import Poll from './Poll.jsx';
 import LinkList from './LinkList.jsx';
@@ -117,6 +118,9 @@ export default function Docs({ kind, view, me, members, openId, setOpenId, notic
     ?? (spaces.find((s) => s.id === spaceId)?.kind === 'personal' ? 'owner' : null);
   const canEditIn = (spaceId) => ['owner', 'editor'].includes(myRole(spaceId));
   const current = items?.find((i) => i.id === openId);
+  // All my tasks (078): in Tasks (not Boards), "mine" opens the view of every open task assigned to you.
+  const hasMine = kind === 'tasklist' && view !== 'board';
+  const mine = hasMine && openId === 'mine';
   const [moreOpen, setMoreOpen] = useState(false);   // phones and full screen: share, move and delete fold away
   useEffect(() => setMoreOpen(false), [openId]);
   const listLabel = kind === 'wiki' ? 'Wiki pages' : kind === 'whiteboard' ? 'Whiteboards' : kind === 'table' ? 'Tables' : kind === 'tasklist' ? 'Task lists' : kind === 'poll' ? 'Polls' : kind === 'form' ? 'Forms' : kind === 'linklist' ? 'Link lists' : kind === 'addressbook' ? 'Address books' : kind === 'decisionlog' ? 'Decision logs' : kind === 'qa' ? 'Q and A boards' : kind === 'checklist' ? 'Checklists' : kind === 'expenselist' ? 'Expense lists' : kind === 'inventory' ? 'Inventories' : kind === 'goalset' ? 'Goal sets' : kind === 'retro' ? 'Retros' : kind === 'glossary' ? 'Glossaries' : kind === 'ideaboard' ? 'Ideas boards' : kind === 'meeting' ? 'Meetings' : kind === 'file' ? 'Files' : kind === 'spreadsheet' ? 'Spreadsheets' : 'Documents';
@@ -125,9 +129,9 @@ export default function Docs({ kind, view, me, members, openId, setOpenId, notic
   // An id we cannot see: either it does not exist or it is in a space we are not in.
   useEffect(() => {
     setMissing(false);
-    if (!openId || !items || current) return;
+    if (!openId || !items || current || mine) return;
     api(`/items?id=eq.${openId}&select=id`).then((r) => setMissing(r.length === 0)).catch(() => setMissing(true));
-  }, [openId, items, current]);
+  }, [openId, items, current, mine]);
   useEffect(() => { setTitle(current?.title ?? ''); setStatus(''); setNote(''); }, [current?.id, current?.title]);
 
   const editable = spaces.filter((s) => canEditIn(s.id));
@@ -223,7 +227,7 @@ export default function Docs({ kind, view, me, members, openId, setOpenId, notic
   const noun = kind === 'wiki' ? 'page' : kind === 'whiteboard' ? 'whiteboard' : kind === 'table' ? 'table' : kind === 'tasklist' ? 'task list' : kind === 'poll' ? 'poll' : kind === 'form' ? 'form' : kind === 'linklist' ? 'link list' : kind === 'addressbook' ? 'address book' : kind === 'decisionlog' ? 'decision log' : kind === 'qa' ? 'Q and A board' : kind === 'checklist' ? 'checklist' : kind === 'expenselist' ? 'expense list' : kind === 'inventory' ? 'inventory' : kind === 'goalset' ? 'goal set' : kind === 'retro' ? 'retro' : kind === 'glossary' ? 'glossary' : kind === 'ideaboard' ? 'ideas board' : kind === 'meeting' ? 'meeting' : kind === 'file' ? 'file' : kind === 'spreadsheet' ? 'spreadsheet' : 'document';
 
   return (
-    <div className={`docs${current ? ' has-open' : ''}`}>
+    <div className={`docs${current || mine ? ' has-open' : ''}`}>
       <nav className={`docs-list${dragging ? ' is-dropping' : ''}`} aria-label={listLabel}
         onDragOver={kind === 'file' ? (e) => { e.preventDefault(); setDragging(true); } : undefined}
         onDragLeave={kind === 'file' ? () => setDragging(false) : undefined}
@@ -245,6 +249,11 @@ export default function Docs({ kind, view, me, members, openId, setOpenId, notic
           <p className="docs-hint">{uploading || <>Or <label className={`link-button file-pick${!newSpace ? ' is-disabled' : ''}`}>open a file as a spreadsheet<input className="visually-hidden" type="file" accept=".xlsx,.xls,.ods,.csv,.tsv" disabled={!newSpace || !!uploading} onChange={(e) => { upload(e.target.files); e.target.value = ''; }} /></label> (.xlsx, .xls, .ods, .csv or .tsv). Weft makes a copy you can edit together.</>}</p>
         )}
         {kind === 'file' && <p className="docs-hint">{uploading || 'Or drop files here. PDFs, Word documents and text files become searchable, and Weft can answer from them.'}</p>}
+        {hasMine && (
+          <ul className="docs-mine">
+            <li><button className={`doc-link doc-link--mine${mine ? ' is-active' : ''}`} aria-current={mine ? 'page' : undefined} onClick={() => setOpenId('mine')}>All my tasks</button></li>
+          </ul>
+        )}
         {error && <p className="send-error" role="alert">{error}</p>}
         {!items ? <div className="skeleton" aria-label="Loading"><span /><span /><span /></div>
           : !groups.length ? <p className="convo-empty">No {noun}s yet. {kind === 'file' ? 'Upload the first one above.' : 'Make the first one above.'}</p>
@@ -263,7 +272,16 @@ export default function Docs({ kind, view, me, members, openId, setOpenId, notic
       </nav>
 
       <section className="docs-main">
-        {current ? (
+        {mine ? (
+          <>
+            <header className="docs-head">
+              <button type="button" className="docs-back link-btn" onClick={() => setOpenId(null)}>‹ All {listLabel.toLowerCase()}</button>
+              <h2 className="docs-title mytasks-title">All my tasks</h2>
+              <p className="docs-meta"><span>Open tasks assigned to you, in every list and channel you are in</span></p>
+            </header>
+            <div className="docs-tasks"><MyTasks notice={notice} onOpenList={setOpenId} /></div>
+          </>
+        ) : current ? (
           <>
             <header className={`docs-head${moreOpen ? ' show-more' : ''}`}>
               {/* On a phone and in full screen the list is hidden while something is open: this goes back to it. */}
