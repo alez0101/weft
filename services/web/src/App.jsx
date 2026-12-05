@@ -446,7 +446,7 @@ export default function App() {
                   </a></li>
                 ))}
               </ul>
-              <Widgets me={me} spaces={spaces} unread={unread} notice={notice} onOpenItem={openItem} onOpenEvent={openEvent} onOpenNotices={openNotices} onOpenKudos={openKudos} onOpenTimeline={openTimeline} onOpenBooking={openBooking} onOpenShifts={() => openTab('shifts')} onOpenProfiles={() => openTab('profiles')} onAskSkill={(skill) => openTab('profiles', { askSkill: { skill, at: Date.now() } })} onOpenTimeOff={() => openTab('timeoff')} onOpenJournal={(journal) => openTab('journal', { journal })}
+              <Widgets me={me} spaces={spaces} unread={unread} notice={notice} onOpenMyTasks={() => openTab('tasks', { list: 'mine' })} onOpenItem={openItem} onOpenEvent={openEvent} onOpenNotices={openNotices} onOpenKudos={openKudos} onOpenTimeline={openTimeline} onOpenBooking={openBooking} onOpenShifts={() => openTab('shifts')} onOpenProfiles={() => openTab('profiles')} onAskSkill={(skill) => openTab('profiles', { askSkill: { skill, at: Date.now() } })} onOpenTimeOff={() => openTab('timeoff')} onOpenJournal={(journal) => openTab('journal', { journal })}
                 onOpenConvo={(convo) => setUi((u) => ({ ...u, convo, pane: 'chat', rail: u.rail === 'collapsed' ? 'normal' : u.rail }))} />
             </div>
           ) : ui.active === 'settings' ? (isAdmin ? <AdminPanel me={me} info={mode} /> : null)

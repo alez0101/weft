@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, assistant } from './api.js';
 import { dueLabel, today, REPEATS } from './TaskList.jsx';
+import { GROUPS, MY_TASKS, groupOf } from './MyTasks.jsx';
 import { until, useNow, GotIt } from './Announcements.jsx';
 import { heldLabel } from './Meeting.jsx';
 import { span } from './Bookings.jsx';
@@ -25,6 +26,7 @@ const WIDGETS = {
   shifts: 'Your shifts',
   away: 'Out this week',
   tasks: 'Tasks due soon',
+  mytasks: 'Your open tasks',
   comments: 'New comments on your tasks',
   polls: 'Polls to vote in',
   forms: 'Forms to fill in',
@@ -50,7 +52,7 @@ const WIDGETS = {
   files: 'Recent files',
   ask: 'Ask Weft',
 };
-const DEFAULT = ['announcements', 'upcoming', 'yeses', 'bookings', 'shifts', 'away', 'tasks', 'comments', 'polls', 'forms', 'unread', 'recent', 'ask'];
+const DEFAULT = ['announcements', 'upcoming', 'yeses', 'bookings', 'shifts', 'away', 'mytasks', 'tasks', 'comments', 'polls', 'forms', 'unread', 'recent', 'ask'];
 const KIND = { document: 'Document', wiki: 'Wiki page', whiteboard: 'Whiteboard', table: 'Table', tasklist: 'Task list', poll: 'Poll', form: 'Form', linklist: 'Link list', addressbook: 'Address book', decisionlog: 'Decision log', qa: 'Q and A board', checklist: 'Checklist', expenselist: 'Expense list', inventory: 'Inventory', goalset: 'Goal set', retro: 'Retro', glossary: 'Glossary', ideaboard: 'Ideas board', meeting: 'Meeting', file: 'File' };
 const where = (s) => (s?.kind === 'channel' ? `#${s.name}` : s?.kind === 'personal' ? 'Personal' : s?.name || '');
 const when = (iso) => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -117,6 +119,21 @@ function TasksDue({ data, me, onOpenItem, awayOn }) {
       <span className="widget-main">{t.title}</span>
       <span className={`widget-sub${t.due_on < today() ? ' is-late' : ''}`}>{dueLabel(t.due_on)}{t.repeats ? `, ${REPEATS[t.repeats].toLowerCase()}` : ''}, {t.assignee_id === me.id ? 'you' : t.assignee?.display_name || 'no one'}{awayOn(t.assignee_id, t.due_on) ? <span className="away-note away-note--inline">away then</span> : null}, {t.list?.title} in {where(t.list?.space)}</span>
     </button></li>))}</ul>;
+}
+// All my tasks (078): how many open tasks are assigned to the person, per due-date group; opens the view in Tasks.
+function YourOpenTasks({ data, onOpenMyTasks }) {
+  if (!data.length) return <p className="widget-empty">Nothing is assigned to you.</p>;
+  const t0 = today();
+  return (<>
+    <ul className="widget-list">{GROUPS.map(([k, label]) => {
+      const n = data.filter((t) => groupOf(t.due_on, t0) === k).length;
+      return n ? <li key={k}><button type="button" className="widget-row" onClick={onOpenMyTasks}>
+        <span className={`widget-main${k === 'overdue' ? ' is-late' : ''}`}>{label}</span>
+        <span className="widget-sub">{n} {n === 1 ? 'task' : 'tasks'}, first: {data.find((t) => groupOf(t.due_on, t0) === k).title}</span>
+      </button></li> : null;
+    })}</ul>
+    <button type="button" className="btn btn--sm" onClick={onOpenMyTasks}>Open all my tasks</button>
+  </>);
 }
 // The latest comments by others on tasks assigned to the person (053). A row opens the task's list.
 function NewComments({ data, onOpenItem }) {
@@ -371,10 +388,10 @@ function Ask({ assistantSpace, onAsked }) {
   );
 }
 
-export default function Widgets({ me, spaces, unread, notice, onOpenItem, onOpenEvent, onOpenNotices, onOpenKudos, onOpenTimeline, onOpenBooking, onOpenShifts, onOpenProfiles, onAskSkill, onOpenTimeOff, onOpenJournal, onOpenConvo }) {
+export default function Widgets({ me, spaces, unread, notice, onOpenMyTasks, onOpenItem, onOpenEvent, onOpenNotices, onOpenKudos, onOpenTimeline, onOpenBooking, onOpenShifts, onOpenProfiles, onAskSkill, onOpenTimeOff, onOpenJournal, onOpenConvo }) {
   const [order, setOrder] = useState(null);
   const [editing, setEditing] = useState(false);
-  const [data, setData] = useState({ announcements: [], upcoming: [], yeses: [], bookings: [], shifts: [], away: [], tasks: [], comments: [], polls: [], forms: [], links: [], contacts: [], glossary: [], ideas: [], kudos: [], milestones: [], journal: [], decisions: [], questions: [], checklists: [], balances: [], holding: [], goals: [], retros: [], profile: [], skills: [], meetings: [], recent: [], files: [] });
+  const [data, setData] = useState({ announcements: [], upcoming: [], yeses: [], bookings: [], shifts: [], away: [], tasks: [], mytasks: [], comments: [], polls: [], forms: [], links: [], contacts: [], glossary: [], ideas: [], kudos: [], milestones: [], journal: [], decisions: [], questions: [], checklists: [], balances: [], holding: [], goals: [], retros: [], profile: [], skills: [], meetings: [], recent: [], files: [] });
   const [error, setError] = useState('');
   const timer = useRef(null);
   const awayOn = useAway(notice, 14);
@@ -395,7 +412,7 @@ export default function Widgets({ me, spaces, unread, notice, onOpenItem, onOpen
     const now = new Date(); const soon = new Date(now.getTime() + 14 * 86400000);
     try {
       const week = new Date(Date.now() + 7 * 86400000); week.setMinutes(week.getMinutes() - week.getTimezoneOffset());
-      const [upcoming, recent, files, due, open, openForms, links, announcements, meetings, yeses, bookings, onShifts, contacts, profile, decisions, questions, checklists, owed, holding, away, goals, retroActions, glossary, openIdeas, kudos, journal, milestones, comments, skills] = await Promise.all([
+      const [upcoming, recent, files, due, open, openForms, links, announcements, meetings, yeses, bookings, onShifts, contacts, profile, decisions, questions, checklists, owed, holding, away, goals, retroActions, glossary, openIdeas, kudos, journal, milestones, comments, skills, mytasks] = await Promise.all([
         api(`/events?ends_at=gte.${now.toISOString()}&starts_at=lte.${soon.toISOString()}&select=id,title,starts_at,location,space:spaces(name,kind)&order=starts_at&limit=5`),
         api('/items?select=id,title,kind,updated_at,space:spaces(name,kind)&order=updated_at.desc&limit=6'),
         api('/items?kind=eq.file&select=id,title,kind,updated_at,space:spaces(name,kind)&order=updated_at.desc&limit=5'),
@@ -425,6 +442,7 @@ export default function Widgets({ me, spaces, unread, notice, onOpenItem, onOpen
         api(`/milestones?day=gte.${dayKey(new Date())}&select=id,space_id,title,day,space:spaces(name,kind)&order=day,created_at&limit=5`),
         api(`/task_comments?or=(author_id.is.null,author_id.neq.${me.id})&task.assignee_id=eq.${me.id}&select=id,body,created_at,author:users!task_comments_author_id_fkey(display_name),task:tasks!inner(title,list_id,list:items(title,space:spaces(name,kind)))&order=created_at.desc&limit=5`),
         api('/skill_holders?select=skill,user_id'),
+        api(MY_TASKS).catch(() => []),
       ]);
       const lists = owed.length ? await api(`/items?id=in.(${owed.map((b) => b.list_id).join(',')})&select=id,title,updated_at,space:spaces(name,kind)&order=updated_at.desc`) : [];
       const balances = lists.slice(0, 5).map((l) => ({ ...owed.find((b) => b.list_id === l.id), list: l }));
@@ -438,7 +456,7 @@ export default function Widgets({ me, spaces, unread, notice, onOpenItem, onOpen
       const ideas = [...openIdeas].sort((a, b) => b.votes.length - a.votes.length || b.created_at.localeCompare(a.created_at)).slice(0, 5);
       const retros = retroActions.filter((n) => !n.task?.done).slice(0, 5);
       const forms = waiting(openForms);
-      setData({ announcements, upcoming, yeses, bookings, shifts, away, tasks, comments, polls, forms, links, contacts, glossary, ideas, kudos, milestones, journal, decisions, questions, checklists, balances, holding, goals, retros, profile, skills, meetings, recent, files }); setError('');
+      setData({ announcements, upcoming, yeses, bookings, shifts, away, tasks, mytasks, comments, polls, forms, links, contacts, glossary, ideas, kudos, milestones, journal, decisions, questions, checklists, balances, holding, goals, retros, profile, skills, meetings, recent, files }); setError('');
     } catch (e) { setError(`Widgets could not load: ${e.message}`); }
   }, [me.id]);
   useEffect(() => { load(); }, [load]);
@@ -457,6 +475,7 @@ export default function Widgets({ me, spaces, unread, notice, onOpenItem, onOpen
     : k === 'shifts' ? <MyShifts data={data.shifts} onOpenShifts={onOpenShifts} />
     : k === 'away' ? <OutThisWeek data={data.away} me={me} onOpenTimeOff={onOpenTimeOff} />
     : k === 'tasks' ? <TasksDue data={data.tasks} me={me} onOpenItem={onOpenItem} awayOn={awayOn} />
+    : k === 'mytasks' ? <YourOpenTasks data={data.mytasks} onOpenMyTasks={onOpenMyTasks} />
     : k === 'comments' ? <NewComments data={data.comments} onOpenItem={onOpenItem} />
     : k === 'polls' ? <PollsToVote data={data.polls} onOpenItem={onOpenItem} />
     : k === 'forms' ? <FormsToFill data={data.forms} onOpenItem={onOpenItem} />

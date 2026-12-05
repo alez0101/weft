@@ -5635,6 +5635,150 @@ def task_from_a_message():
           oq(f"select count(*) from weft.tasks where list_id in ('{fest}', '{org}')") == "0")
 
 
+# ---------------------------------------------------------------- all my tasks (078)
+def all_my_tasks():
+    """All my tasks (078): weft.my_tasks lists the caller's own open tasks, across spaces, under row-level security."""
+    pat, vic, olive, alex = mint("u-pub"), mint("u-vol"), mint("u-org"), mint("u-alex")
+    P, V, O = (uid("user", k) for k in ("u-pub", "u-vol", "u-org"))
+    oq = lambda sql: owner_sql(sql)
+    sel = "id,title,due_on,repeats,list_id,list_title,space_id,space_kind,space_name,project_name"
+    no = lambda r: r[0] in (400, 401, 403, 405, 500) and isinstance(r[1], dict) and r[1].get("code") in ("42501", "55000", "PGRST105", "42809")
+    made = []
+    def lst(tok, space, title):
+        st, rows = call("POST", "/items", tok, {"space_id": SID[space], "kind": "tasklist", "title": title})
+        if st == 201:
+            made.append((tok, rows[0]["id"]))
+            return rows[0]["id"]
+        return None
+    def task(tok, l, title, **extra):
+        st, rows = call("POST", "/tasks", tok, {"list_id": l, "title": title, **extra})
+        return rows[0]["id"] if st == 201 else None
+    def mine(tok, l_ids, q=""):
+        st, rows = call("GET", f"/my_tasks?list_id=in.({','.join(i for i in l_ids if i)})&select={sel}&order=due_on.asc.nullslast,title{q}", tok)
+        return st, rows
+    try:
+        today = oq("select current_date::text")
+        yday = oq("select (current_date - 1)::text")
+        fest = lst(olive, "festival", "AMT festival jobs")
+        org = lst(olive, "organizers", "AMT organizers jobs")
+        vol = lst(olive, "volunteers", "AMT volunteer jobs")
+        own = lst(pat, "personal-u-pub", "AMT Pat's own list")
+        f1 = task(olive, fest, "AMT hang the banners", assignee_id=P, due_on=yday)
+        f2 = task(olive, fest, "AMT done already", assignee_id=P, done=True)
+        f3 = task(olive, fest, "AMT order the bins", assignee_id=O, due_on=today)
+        f4 = task(olive, fest, "AMT sweep the stage", assignee_id=P, repeats="weekly")
+        f5 = task(olive, fest, "AMT nobody's job")
+        o1 = task(olive, org, "AMT-ORG-SECRET renegotiate the venue", assignee_id=O, due_on=today)
+        v1 = task(olive, vol, "AMT brief the stewards", assignee_id=V)
+        p1 = task(pat, own, "AMT buy sunscreen", assignee_id=P, due_on=today)
+        L = [fest, org, vol, own]
+        check("All my tasks: lists and tasks are made in #festival, Organizers, #volunteers and Pat's Personal (setup)",
+              all([fest, org, vol, own, f1, f2, f3, f4, f5, o1, v1, p1]), str([fest, org, vol, own, f1, f2, f3, f4, f5, o1, v1, p1]))
+
+        # Pat: exactly her own open tasks, from #festival and her Personal, with their list and space.
+        st, rows = mine(pat, L)
+        by = {r["id"]: r for r in rows or []}
+        check("All my tasks: Pat (viewer in #festival) sees exactly her open tasks, overdue first, from #festival and Personal (positive control)",
+              st == 200 and [r["id"] for r in rows] == [f1, p1, f4], f"{st} {rows}")
+        check("All my tasks: each row says its list, space and repeat",
+              by.get(f1, {}).get("list_title") == "AMT festival jobs" and by[f1]["space_kind"] == "channel" and by[f1]["space_name"] == "festival"
+              and by[f1]["due_on"] == yday and by.get(p1, {}).get("space_kind") == "personal" and by.get(f4, {}).get("repeats") == "weekly", str(by))
+        check("All my tasks: done tasks, someone else's and nobody's are not in it", not ({f2, f3, f5} & set(by)), str(list(by)))
+        st, rows = call("GET", "/my_tasks?select=space_id", pat)
+        want = oq(f"""select count(*) from weft.tasks k join weft.items l on l.id = k.list_id
+                      join weft.members m on m.space_id = l.space_id and m.user_id = '{P}'
+                      where not k.done and k.assignee_id = '{P}'""")
+        check("All my tasks: Pat's whole view is only spaces she is in, and every open task assigned to her there",
+              st == 200 and {KEY_OF.get(r["space_id"]) for r in rows} <= set(SPACES["u-pub"]) and str(len(rows)) == want, f"{st} {len(rows or [])} {want}")
+        # Olive: her own, including Organizers; never Pat's.
+        st, rows = mine(olive, L)
+        check("All my tasks: Olive (editor) sees her own, in #festival and Organizers, and none of Pat's (positive control)",
+              st == 200 and [r["id"] for r in rows] == [f3, o1] or st == 200 and [r["id"] for r in rows] == [o1, f3], f"{st} {rows}")
+        # Outsiders cannot reach someone else's tasks or Organizers through it, by id, title, list or space.
+        for who, tok in (("Pat", pat), ("Vic", vic)):
+            r = [call("GET", f"/my_tasks?id=eq.{o1}&select=id", tok), call("GET", "/my_tasks?title=like.*AMT-ORG*&select=id", tok),
+                 call("GET", f"/my_tasks?list_id=eq.{org}&select=id", tok), call("GET", f"/my_tasks?space_id=eq.{SID['organizers']}&select=id", tok),
+                 call("GET", f"/my_tasks?id=eq.{f3}&select=id", tok)]
+            check(f"All my tasks: {who} reads nothing of Olive's tasks or Organizers through it, by id, title, list or space",
+                  all(x[0] == 200 and x[1] == [] for x in r), str([x[1] for x in r]))
+        st, rows = mine(vic, L)
+        check("All my tasks: Vic sees his own #volunteers task (positive control)", st == 200 and [r["id"] for r in rows] == [v1], f"{st} {rows}")
+        st, _ = call("GET", "/my_tasks?select=id,assignee_id", pat)
+        st2, _ = call("GET", "/my_tasks?select=id,created_by", pat)
+        check("All my tasks: it carries neither assignee nor author columns to filter on", st == 400 and st2 == 400, f"{st} {st2}")
+        # A channel-scoped token: only its channel.
+        scoped = mint("u-org", scope="festival")
+        st, rows = mine(scoped, L)
+        check("All my tasks: a #festival-scoped token for Olive sees her #festival task only", st == 200 and [r["id"] for r in rows] == [f3], f"{st} {rows}")
+        # Nobody writes through the view; the assistant reads (for the person) and deletes nothing.
+        w = [call("POST", "/my_tasks", alex, {"list_id": fest, "title": "through the view"}),
+             call("PATCH", f"/my_tasks?id=eq.{f1}", pat, {"title": "pwned"}),
+             call("DELETE", f"/my_tasks?id=eq.{f1}", pat),
+             call("DELETE", f"/my_tasks?id=eq.{f3}", olive)]
+        check("All my tasks: nobody adds, changes or deletes through the view",
+              all(no(x) for x in w) and oq(f"select title from weft.tasks where id = '{f1}'") == "AMT hang the banners"
+              and oq(f"select count(*) from weft.tasks where id = '{f3}'") == "1", str([(x[0], x[1].get("code") if isinstance(x[1], dict) else x[1]) for x in w]))
+        helper = mint("u-pub", assistant=True)
+        st, rows = mine(helper, L)
+        d, d2 = call("DELETE", f"/my_tasks?id=eq.{f1}", helper), call("DELETE", f"/tasks?id=eq.{f1}", helper)
+        check("All my tasks: the assistant (for Pat) reads Pat's three (positive control) and cannot delete one",
+              st == 200 and [r["id"] for r in rows] == [f1, p1, f4] and no(d) and refused(d2[0]) and oq(f"select count(*) from weft.tasks where id = '{f1}'") == "1",
+              f"{st} {rows} {d} {d2[0]}")
+
+        # Ticking done in place: the Tasks rules. Pat (viewer) ticks her own; it leaves the view, unticking brings it back.
+        st, _ = call("PATCH", f"/tasks?id=eq.{f1}", pat, {"done": True}, prefer="return=minimal")
+        st2, rows = mine(pat, L)
+        check("All my tasks: Pat (viewer) ticks her own #festival task done and it leaves her view (positive control)",
+              st == 204 and oq(f"select done and done_at is not null from weft.tasks where id = '{f1}'") == "t" and f1 not in [r["id"] for r in rows], f"{st} {rows}")
+        st, _ = call("PATCH", f"/tasks?id=eq.{f1}", pat, {"done": False}, prefer="return=minimal")
+        st2, rows = mine(pat, L)
+        check("All my tasks: unticking brings it back", st == 204 and f1 in [r["id"] for r in rows or []], f"{st} {rows}")
+        st, _ = call("PATCH", f"/tasks?id=eq.{f1}", pat, {"title": "AMT renamed by Pat"}, prefer="return=minimal")
+        st2, _ = call("PATCH", f"/tasks?id=eq.{f1}", pat, {"done": True, "done_at": "2000-01-01T00:00:00Z"}, prefer="return=minimal")
+        st3, _ = call("PATCH", f"/tasks?id=eq.{f1}", pat, {"done": True, "created_by": V}, prefer="return=minimal")
+        check("All my tasks: Pat (viewer) cannot rename her task, forge when it was done, or who made it",
+              refused(st) and refused(st2) and refused(st3) and oq(f"select title || done::text || (created_by = '{O}')::text from weft.tasks where id = '{f1}'") == "AMT hang the bannersfalsetrue",
+              f"{st} {st2} {st3}")
+        st, _ = call("PATCH", f"/tasks?id=eq.{f3}", pat, {"done": True}, prefer="return=minimal")
+        check("All my tasks: Pat cannot tick Olive's #festival task", oq(f"select done from weft.tasks where id = '{f3}'") == "f", str(st))
+        st, _ = call("PATCH", f"/tasks?id=eq.{o1}", pat, {"done": True}, prefer="return=minimal")
+        check("All my tasks: nor an Organizers task", oq(f"select done from weft.tasks where id = '{o1}'") == "f", str(st))
+        st, _ = call("PATCH", f"/tasks?id=eq.{f4}", pat, {"done": True}, prefer="return=minimal")
+        st2, rows = mine(pat, L)
+        nxt = [r for r in rows or [] if r["title"] == "AMT sweep the stage"]
+        check("All my tasks: ticking a weekly task brings its next one into the view, due in a week",
+              st == 204 and len(nxt) == 1 and nxt[0]["id"] != f4 and nxt[0]["repeats"] == "weekly" and nxt[0]["due_on"] == oq("select (current_date + 7)::text"), f"{st} {nxt}")
+        st, _ = call("PATCH", f"/tasks?id=eq.{f3}", olive, {"done": True}, prefer="return=minimal")
+        st2, rows = mine(olive, L)
+        check("All my tasks: Olive (editor) ticks hers and it leaves her view (positive control)", st == 204 and [r["id"] for r in rows] == [o1], f"{st} {rows}")
+
+        # Moves follow the space: #festival's list moves to Organizers, where Pat is not.
+        st, _ = call("PATCH", f"/items?id=eq.{fest}", olive, {"space_id": SID["organizers"]})
+        st2, rows = mine(pat, L)
+        st3, rows3 = call("GET", f"/my_tasks?list_id=eq.{fest}&select=id", pat)
+        check("All my tasks: the #festival list moved to Organizers: Pat's tasks from it are gone from her view, and unassigned",
+              st == 200 and [r["id"] for r in rows] == [p1] and rows3 == []
+              and oq(f"select count(*) from weft.tasks where list_id = '{fest}' and assignee_id = '{P}'") == "0", f"{st} {rows} {rows3}")
+        call("PATCH", f"/tasks?id=eq.{f3}", olive, {"done": False}, prefer="return=minimal")
+        st, rows = mine(olive, L, f"&id=eq.{f3}")
+        check("All my tasks: Olive's task from it follows the list: now shown in Organizers (positive control)",
+              st == 200 and len(rows) == 1 and rows[0]["space_name"] == "organizers", f"{st} {rows}")
+        # A disabled account reads nothing.
+        oq(f"update weft.users set disabled = true where id = '{P}'")
+        try:
+            st, rows = call("GET", "/my_tasks?select=id", pat)
+            check("All my tasks: a disabled account reads nothing", rows in ([], None) or refused(st), f"{st} {rows}")
+        finally:
+            oq(f"update weft.users set disabled = false where id = '{P}'")
+        # Deletes follow: the #volunteers list deleted, Vic's task is gone from his view.
+        call("DELETE", f"/items?id=eq.{vol}", olive)
+        st, rows = mine(vic, L)
+        check("All my tasks: a deleted list takes its tasks out of the view", st == 200 and rows == [], f"{st} {rows}")
+    finally:
+        for tok, i in reversed(made):
+            call("DELETE", f"/items?id=eq.{i}", tok)
+
+
 # ---------------------------------------------------------------- more on the calendar
 def more_on_the_calendar():
     """Milestones and your shifts on the Calendar (the exact queries Calendar.jsx makes), and the saved switches."""
@@ -6929,6 +7073,7 @@ if __name__ == "__main__":
     repeating_tasks()
     task_comments()
     task_from_a_message()
+    all_my_tasks()
     meeting_decisions()
     poll_form_deadlines()
     bookings()

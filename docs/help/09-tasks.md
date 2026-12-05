@@ -14,7 +14,7 @@ Open **Tasks** on Home. Choose the space at the top, press **New task list**, an
 - Type the task in **Add a task**, choose who it is for and when it is due (both optional), and press **Add task**.
 - Tick the box to mark a task done; untick it to reopen it. Done tasks move to the bottom; **Show done** hides them and **Delete done tasks** clears them.
 - Click a task's title to change it, or change who it is for and its due date in place. Tasks that are past their due date are marked in red.
-- **Only mine** shows just the tasks assigned to you.
+- **Only mine** shows just the tasks assigned to you. **All my tasks**, at the top of the list on the left, shows your open tasks from every list at once, grouped by due date; see the **All my tasks** help page.
 - Press **Comment** under a task to ask a question or give an update about it; see the **Comments on tasks** help page.
 - Press **Make a task** under a chat message to add it to a list in that channel; the task then says **From a message**. See the **Task from a message** help page.
 - A task can only be assigned to someone in the list's space. If you move a list to another space, tasks assigned to people who are not in the new space become unassigned.
@@ -22,7 +22,7 @@ Open **Tasks** on Home. Choose the space at the top, press **New task list**, an
 ### Due dates elsewhere in Weft
 
 - The **Calendar** shows open tasks with a due date as all-day entries, marked "Task:". Click one to open its list. The **Tasks due** switch on the left hides them.
-- The **Tasks due soon** widget on Home lists open tasks that are overdue or due in the next seven days, yours first. If you have customized your widgets before, add it with **Customize**.
+- The **Tasks due soon** widget on Home lists open tasks that are overdue or due in the next seven days, yours first. **Your open tasks** counts the tasks assigned to you by due date and opens **All my tasks**. If you have customized your widgets before, add them with **Customize**.
 
 ### Who can see what
 
